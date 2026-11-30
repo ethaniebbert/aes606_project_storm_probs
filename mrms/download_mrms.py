@@ -130,7 +130,7 @@ def read_cropped(key, bounds):
         lon1 = eccodes.codes_get(gid, "longitudeOfFirstGridPointInDegrees")
         dlat = eccodes.codes_get(gid, "jDirectionIncrementInDegrees")
         dlon = eccodes.codes_get(gid, "iDirectionIncrementInDegrees")
-        vals = eccodes.codes_get_values(gid).astype(np.float32).reshape(nj, ni)
+        vals = eccodes.codes_get_values(gid).reshape(nj, ni)
     finally:
         eccodes.codes_release(gid)
     # MRMS grids run north to south (rows) and west to east (columns), longitudes 0-360.
@@ -140,7 +140,10 @@ def read_cropped(key, bounds):
     lat_min, lat_max, lon_min, lon_max = bounds
     r = np.where((lats >= lat_min) & (lats <= lat_max))[0]
     c = np.where((lons >= lon_min) & (lons <= lon_max))[0]
-    return lats[r], lons[c], vals[r[0]:r[-1] + 1, c[0]:c[-1] + 1]
+    # astype() makes a copy, so the full CONUS array can be freed. Returning a plain slice would be
+    # a view that keeps the whole ~200 MB grid alive for every time step.
+    crop = vals[r[0]:r[-1] + 1, c[0]:c[-1] + 1].astype(np.float32)
+    return lats[r], lons[c], crop
 
 
 def target_times(day, step_min):

@@ -1,7 +1,7 @@
 # AES 606 storm-probability project: handoff notes
 
 Last updated 2026-11-30. Repo: `/nas/rhome/eebbert/git_repos/aes606_project_storm_probs` on wopr
-(GitHub: `ethaniebbert/aes606_project_storm_probs`, nothing pushed yet).
+(GitHub: `ethaniebbert/aes606_project_storm_probs`; wopr pushes over SSH).
 
 ## The assignment
 
@@ -102,10 +102,15 @@ Planned design (agreed in discussion, not built yet):
   research envs stay untouched.
 - wopr's login shell is csh. Run scripts over ssh with `ssh wopr bash -s <<'EOF' ... EOF`.
 
-## Status (2026-11-30, ~17:10 local)
-- Full MRMS download started at 17:08: **PID 3852468**, 16 workers, detached with `setsid nohup`. It
-  survives ssh/VPN disconnects. Expect roughly 15–25 h.
-- Log: `/wopr1/users/eebbert/aes606/mrms/logs/download_20261130_1708.log`. It's full of harmless
+## Status (2026-11-30, ~17:35 local)
+- Full MRMS download running since 17:33: **PID 3862174**, 16 workers, detached with `setsid nohup`. It
+  survives ssh/VPN disconnects. Measured ~0.6 s per file per worker (~24 files/s total, ~0.5–1.5 GB RAM per
+  worker), so expect **~9–10 h**.
+- An earlier launch (17:08) was killed after ~25 min. `read_cropped` returned a numpy *view* of the full
+  CONUS grid, so every time step kept ~200 MB alive (10+ GB per worker, server swap nearly full). Fixed by
+  copying the crop (commit "Copy MRMS crop..."). The two NLDN files it finished (2025-05-01/02) are correct
+  and were kept.
+- Log: `/wopr1/users/eebbert/aes606/mrms/logs/download_20261130_1733.log`. It's full of harmless
   `ECCODES ERROR ... Truncating time` lines; filter them with `grep -v Truncating`. Each finished task
   prints `<field> <date> N times, M missing`.
 - Live view: `screen -r aes606_mrms` (tails the log; detach with Ctrl-a d).
@@ -113,7 +118,7 @@ Planned design (agreed in discussion, not built yet):
   ```bash
   pgrep -f 'download_mrms.py --start' | wc -l      # 17 while running (main + 16 workers)
   for f in /wopr1/users/eebbert/aes606/mrms/*/; do echo "$f $(ls $f | grep -c '\.nc$')"; done   # 306 each when done
-  grep -E 'NO DATA|failed|Traceback' /wopr1/users/eebbert/aes606/mrms/logs/download_20261130_1708.log | head
+  grep -E 'NO DATA|failed|Traceback' /wopr1/users/eebbert/aes606/mrms/logs/download_20261130_1733.log | head
   ```
 - If it died: rerun the same command (it resumes):
   ```bash
