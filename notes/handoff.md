@@ -65,9 +65,20 @@ Planned design (agreed in discussion, not built yet):
   `file_list.txt` is ARM's list of the files in the order.
 - **Launch schedule:** about 4 per day at **~05:30, 11:30, 17:30 and 23:30 UTC**. The "18 UTC" sonde usually
   goes up at **~17:30**, so the pre-launch window ends ~17:30, not 18:00. There are a few extra or off-time
-  launches (e.g. 81 in the 18 UTC hour), so pick the launch nearest 17:30 within 16:30–19:30.
-- **Coverage of the 306 storm days:** ~18 UTC on 298, ~12 UTC on 299, ~00 UTC on 300, and **both 12 and
-  18 UTC on 292**, so the 12 vs 18 UTC skill comparison is possible.
+  launches (e.g. 81 in the 18 UTC hour), so pick the launch nearest 17:30 within ±1.5 h (16:00–19:00; a hand-picked window).
+- **Coverage of the 306 storm days** (nearest launch within ±1.5 h): ~18 UTC on **299**, ~12 UTC on 299, and
+  **both on 292**, so the 12 vs 18 UTC skill comparison is possible. Days with no ~18 UTC launch: 2025-05-15,
+  2025-07-19, 2025-09-02, 2025-09-04, 2026-07-07, 2026-08-08, 2026-09-02.
+- **File contents:** one ascent per file, sampled every ~1 s (`time` dimension; `sample_int` = 1.2 s). Variables:
+  `pres` (hPa), `tdry`/`dp` (°C), `rh` (%), `wspd`/`deg`, `u_wind`/`v_wind` (m/s), `asc`, `lat`/`lon`, `alt` (m MSL),
+  each with a bit-packed `qc_<var>` (0 = pass; bits 1–3 "Bad": missing, below `valid_min`, above `valid_max`;
+  bit 4 "Indeterminate": jump larger than `valid_delta`). The `.cdf` and `.nc` files have identical variables.
+- **~18 UTC files on storm days:**
+  - QC flags are rare (6 files have any).
+  - **138 files have pressure that isn't strictly decreasing** (repeated values). Keep only strictly decreasing
+    points before MetPy.
+  - 2 files top out below 300 hPa (lowest top: 6.5 km).
+  - The `clean_profile()` function in `notebooks/explore_bnf_sondes.ipynb` does this cleaning.
 
 ### MRMS
 - Source: public NOAA bucket `https://noaa-mrms-pds.s3.amazonaws.com/CONUS/<product>/<YYYYMMDD>/`,
@@ -100,6 +111,8 @@ Planned design (agreed in discussion, not built yet):
   - Full run: `--start/--end/--months/--workers`. It skips files that already exist, so rerunning the same
     command resumes after a crash.
   - Crop checked against cfgrib: identical.
+- `notebooks/explore_mrms_cref.ipynb` and `notebooks/explore_bnf_sondes.ipynb`: walk-throughs of each data set's
+  format (aes606 kernel). The sonde notebook also previews MetPy indices with default settings.
 - `plot_domain.py`: maps a test crop (locator + 8 fields, rings at 100/200/300 km). Example output:
   `/wopr1/users/eebbert/aes606/mrms/test/domain_check_20250820_2100.png`. That's 2025-08-20 21 UTC, the
   stormiest 21 UTC among the summer 2025 days sampled, and the same day as the SKYLER hail case.
@@ -137,7 +150,7 @@ Planned design (agreed in discussion, not built yet):
 ## Next steps
 1. ~~Check that the download finished~~ Done (see Status).
 2. Look up the MRMS flag and PrecipFlag codes.
-3. ~~Get the BNF radiosondes~~ Done (see Data). Check the file variables (.cdf vs .nc).
+3. ~~Get the BNF radiosondes~~ Done; format checked (see Data and `notebooks/explore_bnf_sondes.ipynb`).
 4. Compute the sounding indices with MetPy → one row per day.
 5. Build the labels: a simple threshold within *R* first (convection yes/no, CG lightning yes/no, storms
    before launch); then tobac initiation-only labels if time allows.
