@@ -59,10 +59,17 @@ Planned design (agreed in discussion, not built yet):
   ([ARM page](https://arm.gov/capabilities/observatories/bnf/locations/M1)).
 - Observatory started continuous operations on **2024-10-01**, so only the 2025 and 2026 warm seasons are
   available (~300 days at most).
-- **Not done yet:** get the radiosonde files (ARM Data Discovery needs a free account). Check the launch
-  schedule (is there 18 UTC every day? 12 UTC?) and how many May–Sep days actually have an 18 UTC sounding.
+- **Radiosondes (downloaded 2026-12-01):** `/wopr1/users/eebbert/aes606/sonde/bnfsondewnpnM1.b1/`
+  (ARM order 286211, datastream `bnfsondewnpnM1.b1`). 3,210 files, 2024-10-01 to 2026-11-29, 1.5 GB.
+  The extension changes from `.cdf` (2,393 files) to `.nc` (817); check that the variables didn't change too.
+  `file_list.txt` is ARM's list of the files in the order.
+- **Launch schedule:** about 4 per day at **~05:30, 11:30, 17:30 and 23:30 UTC**. The "18 UTC" sonde usually
+  goes up at **~17:30**, so the pre-launch window ends ~17:30, not 18:00. There are a few extra or off-time
+  launches (e.g. 81 in the 18 UTC hour), so pick the launch nearest 17:30 within 16:30–19:30.
+- **Coverage of the 306 storm days:** ~18 UTC on 298, ~12 UTC on 299, ~00 UTC on 300, and **both 12 and
+  18 UTC on 292**, so the 12 vs 18 UTC skill comparison is possible.
 
-### MRMS (downloading now)
+### MRMS
 - Source: public NOAA bucket `https://noaa-mrms-pds.s3.amazonaws.com/CONUS/<product>/<YYYYMMDD>/`,
   gzipped GRIB2, CONUS 3500 × 7000 at 0.01°.
 - Cropped to **±350 km around BNF M1** (lat 31.19–37.49, lon −91.15 to −83.53; 630 × 762 points).
@@ -130,7 +137,7 @@ Planned design (agreed in discussion, not built yet):
 ## Next steps
 1. ~~Check that the download finished~~ Done (see Status).
 2. Look up the MRMS flag and PrecipFlag codes.
-3. Get the BNF radiosondes; count the usable 18 UTC (and 12 UTC) days.
+3. ~~Get the BNF radiosondes~~ Done (see Data). Check the file variables (.cdf vs .nc).
 4. Compute the sounding indices with MetPy → one row per day.
 5. Build the labels: a simple threshold within *R* first (convection yes/no, CG lightning yes/no, storms
    before launch); then tobac initiation-only labels if time allows.
