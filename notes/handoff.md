@@ -113,6 +113,14 @@ Planned design (agreed in discussion, not built yet):
   - Crop checked against cfgrib: identical.
 - `notebooks/explore_mrms_cref.ipynb` and `notebooks/explore_bnf_sondes.ipynb`: walk-throughs of each data set's
   format (aes606 kernel). The sonde notebook also previews MetPy indices with default settings.
+- `notebooks/tobac_one_day.ipynb`: tobac test bed for one day (settings cell at top; ~2 min per full run).
+  It runs feature detection, linking, merge/split and segmentation, then counts cells that initiate within
+  `R_KM` after the actual sonde launch time, and ends with a small sensitivity table. First results on
+  2025-08-20 (ref_m10c, placeholder settings [30, 40, 50] dBZ, v_max 25):
+  - 2,571 cells, **38% start with a split**, so the merge/split step matters.
+  - 227 initiations within 100 km after the 17:32 launch; the first one is 2 min after launch.
+  - Initiation counts are sensitive to the lowest threshold (80–229 across the tested settings), but the
+    day's yes/no label is not.
 - `plot_domain.py`: maps a test crop (locator + 8 fields, rings at 100/200/300 km). Example output:
   `/wopr1/users/eebbert/aes606/mrms/test/domain_check_20250820_2100.png`. That's 2025-08-20 21 UTC, the
   stormiest 21 UTC among the summer 2025 days sampled, and the same day as the SKYLER hail case.
