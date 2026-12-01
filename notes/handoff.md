@@ -102,35 +102,33 @@ Planned design (agreed in discussion, not built yet):
   research envs stay untouched.
 - wopr's login shell is csh. Run scripts over ssh with `ssh wopr bash -s <<'EOF' ... EOF`.
 
-## Status (2026-11-30, ~17:35 local)
-- Full MRMS download running since 17:33: **PID 3862174**, 16 workers, detached with `setsid nohup`. It
-  survives ssh/VPN disconnects. Measured ~0.6 s per file per worker (~24 files/s total, ~0.5–1.5 GB RAM per
-  worker), so expect **~9–10 h**.
-- An earlier launch (17:08) was killed after ~25 min. `read_cropped` returned a numpy *view* of the full
-  CONUS grid, so every time step kept ~200 MB alive (10+ GB per worker, server swap nearly full). Fixed by
-  copying the crop (commit "Copy MRMS crop..."). The two NLDN files it finished (2025-05-01/02) are correct
-  and were kept.
-- Log: `/wopr1/users/eebbert/aes606/mrms/logs/download_20261130_1733.log`. It's full of harmless
-  `ECCODES ERROR ... Truncating time` lines; filter them with `grep -v Truncating`. Each finished task
-  prints `<field> <date> N times, M missing`.
-- Live view: `screen -r aes606_mrms` (tails the log; detach with Ctrl-a d).
-- Progress check:
-  ```bash
-  pgrep -f 'download_mrms.py --start' | wc -l      # 17 while running (main + 16 workers)
-  for f in /wopr1/users/eebbert/aes606/mrms/*/; do echo "$f $(ls $f | grep -c '\.nc$')"; done   # 306 each when done
-  grep -E 'NO DATA|failed|Traceback' /wopr1/users/eebbert/aes606/mrms/logs/download_20261130_1733.log | head
-  ```
-- If it died: rerun the same command (it resumes):
-  ```bash
-  cd /nas/rhome/eebbert/git_repos/aes606_project_storm_probs/mrms
-  setsid nohup /nas/rhome/eebbert/miniforge3/envs/aes606/bin/python -u download_mrms.py \
-    --start 2025-05-01 --end 2026-09-30 --months 5,6,7,8,9 --workers 16 > <new log> 2>&1 < /dev/null &
-  ```
-  A crash can leave a `*.nc.part` file. Delete those before rerunning.
+## Status (2026-12-01)
+- **MRMS download finished** 2026-11-30 ~23:55 (started 17:33, PID 3862174, 16 workers). All 8 fields have
+  **306 files** each. No `failed`/`Traceback`/`NO DATA` lines in the log, and no `.part` files. 21 GB on disk.
+- Log: `/wopr1/users/eebbert/aes606/mrms/logs/download_20261130_1733.log` (filter with `grep -v Truncating`).
+- An earlier launch (17:08) was killed after ~25 min because of a memory bug. `read_cropped` returned a view
+  of the full CONUS grid; this is fixed in commit 7aef14c. Its two NLDN files were correct and kept.
+- **Missing time steps** (no file within tolerance; listed per file in the `missing_target_times` attr):
+
+  | Field | Missing | Days with gaps |
+  |---|---|---|
+  | cref, ref_m10c, echotop30, vii, h50_above_0c | 67 of 101,286 (0.07%) | 18 |
+  | precipflag | 308 of 101,286 (0.30%) | 183 (scattered single frames) |
+  | nldn_cg | 96 of 40,432 (0.24%) | 31 |
+  | rqi | 7 of 101,286 (0.01%) | 2 |
+
+  Mostly single scattered frames. Larger gaps:
+  - radar fields on **2025-07-09** (18 frames)
+  - **NLDN on 2025-05-30, 18:05 to about 19:40 UTC** (20 five-minute files), right after the 18 UTC launch
+  - NLDN on 2026-09-05 (16 files)
+
+  Check these days before using their lightning labels.
+- Possible cause of some single-frame gaps: the radar fields are matched to 2-min targets within ±60 s. Files
+  whose timestamps drift past that are counted missing even if they exist. Not investigated.
+- Re-running the download command resumes and skips existing files, if anything needs re-fetching.
 
 ## Next steps
-1. Check that the download finished: 306 files per field, plus the missing-time attrs and failures in the
-   log.
+1. ~~Check that the download finished~~ Done (see Status).
 2. Look up the MRMS flag and PrecipFlag codes.
 3. Get the BNF radiosondes; count the usable 18 UTC (and 12 UTC) days.
 4. Compute the sounding indices with MetPy → one row per day.
