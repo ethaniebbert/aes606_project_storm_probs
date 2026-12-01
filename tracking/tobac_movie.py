@@ -6,8 +6,10 @@ you test there). Each frame shows the field, features (dots; larger = higher thr
 outlines, each cell's recent track, cells starting this frame (green circle = initiation, red x = split
 start), BNF and the R_KM ring.
 
-Usage (aes606 env on wopr):
-    python tobac_movie.py 20250820 /wopr1/users/eebbert/aes606/movies/tobac_20250820.mp4 [--workers 16]
+Usage (aes606 env on wopr; both arguments are optional):
+    python tobac_movie.py [YYYYMMDD] [out.mp4] [--workers 16]
+Defaults: day 20250820, output /wopr1/users/eebbert/aes606/movies/tobac_<FIELD>_<day>.mp4.
+Running it with no arguments (e.g. VS Code's Run button) also works.
 """
 
 import argparse
@@ -34,8 +36,8 @@ R_EARTH = 6371.0
 
 # Placeholder settings, same as the notebook defaults
 SETTINGS = dict(
-    FIELD="ref_m10c", FLAG_FILL=0.0, DXY=1000.0, DT=120.0,
-    THRESHOLDS=[30, 40, 50], N_MIN=10, SIGMA=0.5, POSITION="weighted_diff", MIN_DISTANCE=0,
+    FIELD="cref", FLAG_FILL=0.0, DXY=1000.0, DT=120.0,
+    THRESHOLDS=[30, 40, 50], N_MIN=10, SIGMA=1.0, POSITION="weighted_diff", MIN_DISTANCE=0,
     V_MAX=25.0, MEMORY=1, STUBS=3, METHOD="predict", ADAPTIVE_STEP=0.95, ADAPTIVE_STOP=0.2, SUBNETWORK=100,
     MS_DISTANCE=10000.0, SEG_THRESHOLD=30, R_KM=100.0, LAUNCH_TARGET="17:30:00",
 )
@@ -130,12 +132,15 @@ def render(args):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("day")
-    p.add_argument("out_mp4")
+    p.add_argument("day", nargs="?", default="20250820")
+    p.add_argument("out_mp4", nargs="?", default=None)
     p.add_argument("--workers", type=int, default=16)
     p.add_argument("--fps", type=int, default=8)
     a = p.parse_args()
     S = SETTINGS
+    if a.out_mp4 is None:
+        a.out_mp4 = f"/wopr1/users/eebbert/aes606/movies/tobac_{S['FIELD']}_{a.day}.mp4"
+    print(f"day {a.day}, field {S['FIELD']}, output {a.out_mp4}", flush=True)
 
     ds, raw, tracks, linked, starts, segmask, launch = run_tobac(a.day)
     print(f"{len(tracks)} features, {linked.cell.nunique()} cells, launch {launch}")
