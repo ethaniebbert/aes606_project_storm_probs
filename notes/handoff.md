@@ -1,6 +1,6 @@
 # AES 606 storm-probability project: handoff notes
 
-Last updated 2026-12-03. Repo: `/nas/rhome/eebbert/git_repos/aes606_project_storm_probs` on wopr
+Last updated 2026-12-03 (end of session). Repo: `/nas/rhome/eebbert/git_repos/aes606_project_storm_probs` on wopr
 (GitHub: `ethaniebbert/aes606_project_storm_probs`; wopr pushes over SSH).
 
 ## The assignment
@@ -238,7 +238,12 @@ Items marked **TO DECIDE** need the user's call; the suggestion after them is on
   not assumed absent (only 21 days were sampled for this check).
 - Expected size: ~470 GB downloaded (not kept), up to ~75 GB kept.
 
-## Code (repo `mrms/`, `sonde/`, `tracking/`)
+## Code (repo `mrms/`, `sonde/`, `labels/`, `tracking/`)
+- `labels/make_labels.py`: storm objects (4-connected Ref −10 °C ≥ 35 dBZ, ≥ 7 px) → nearest-object
+  distance per frame; NLDN density > 0 → nearest-flash distance per frame; contamination flag and
+  convection / lightning labels for R = 25–300 km and 4 / 6 / 9.5 h windows. Docstring lists every rule.
+  Loads each day's array once (reading frame by frame re-decompresses the 83-frame chunks: 130 s → 5 s/day).
+- `sonde/compute_predictors.py`: predictor table (see Analysis plan §5).
 - `sonde/read_sondes.py`: sonde reader. `inventory()`, `daily_launches()` (launch nearest 17:30 and 11:30
   within ±1.5 h), `read_profile(path)` (QC + strictly-decreasing-pressure cleaning, as in the notebook),
   `metpy_profile(df)` (pint quantities). Running it writes `/wopr1/users/eebbert/aes606/sonde/launches.csv`
@@ -269,6 +274,41 @@ Items marked **TO DECIDE** need the user's call; the suggestion after them is on
   research envs stay untouched.
 - wopr's login shell is csh. Run scripts over ssh with `ssh wopr bash -s <<'EOF' ... EOF`.
 
+## Status (2026-12-03, end of session)
+- **Analysis plan fixed** (section above), then **labels computed once** with `labels/make_labels.py`
+  (2 min, 8 workers). Nothing has been fit yet; no predictor has been compared with any label.
+- Predictor table: `/wopr1/users/eebbert/aes606/sonde/predictors_18utc.csv` (297 days).
+- Labels: `/wopr1/users/eebbert/aes606/labels/labels_18utc.csv` (297 days, `contaminated` flag; analysis uses
+  the 241 days with `contaminated == 0`). Per-frame nearest-storm / nearest-flash distances in
+  `frame_ref_m10c.csv` and `frame_nldn.csv` in the same folder, so labels for any R/window can be rebuilt
+  without re-reading MRMS.
+- Figures: `/wopr1/users/eebbert/aes606/figures/` (`predictors_18utc_hist.png`, `label_frequencies.png`).
+
+### Label counts (241 kept days; 56 contaminated days removed)
+Convection yes / no, and CG lightning yes / no among convection days:
+
+| R (km) | conv 4 h | conv **6 h** | conv 9.5 h | ltg 4 h | ltg **6 h** | ltg 9.5 h |
+|---|---|---|---|---|---|---|
+| 25 | 47/194 | 65/176 | 79/162 | 24/23 | 38/27 | 51/28 |
+| 50 | 76/165 | 96/145 | 105/136 | 42/34 | 59/37 | 70/35 |
+| **100** | 123/118 | **136/105** | 140/101 | 81/42 | **103/33** | 114/26 |
+| 150 | 153/88 | 163/78 | 165/76 | 122/31 | 130/33 | 137/28 |
+| 200 | 176/65 | 182/59 | 184/57 | 143/33 | 156/26 | 160/24 |
+| 300 | 198/43 | 200/41 | 206/35 | 177/21 | 182/18 | 183/23 |
+
+- Events per predictor (3 predictors → want ≥ ~30 in the rarer class): fine for convection at every R.
+  **Lightning falls below 30 in the rarer class** at 25 km (27), 200 km (26) and 300 km (18) for 6 h, and
+  more cells for 4 / 9.5 h: report those fits as less reliable (or fewer predictors there); main R is fine (33).
+- The "9.5 h" window is capped at the end of the MRMS data (03 UTC) on 83 days with a launch after 17:30.
+
+### Label QC (6 h window)
+- Radar: 12 days miss 1–12 frames of 180; two days (2025-06-25, 2025-08-28) contain a frame that is all
+  "no coverage" (−999) within 300 km. Neither is contaminated; their labels may miss a storm in that frame.
+- NLDN: 16 days miss 1–16 five-minute files. Only a **lightning "no"** can be wrong because of this:
+  2025-07-24 (2 missing) and 2025-08-18 (1 missing) at 100 km. The big gaps (2025-05-30, 2026-09-05,
+  2025-09-11) are on days with no convection or with lightning found anyway.
+- Decide whether to drop or keep the few affected days **before** fitting, and say so in the paper.
+
 ## Status (2026-12-01)
 - **MRMS download finished** 2026-11-30 ~23:55 (started 17:33, PID 3862174, 16 workers). All 8 fields have
   **306 files** each. No `failed`/`Traceback`/`NO DATA` lines in the log, and no `.part` files. 21 GB on disk.
@@ -295,14 +335,15 @@ Items marked **TO DECIDE** need the user's call; the suggestion after them is on
 - Re-running the download command resumes and skips existing files, if anything needs re-fetching.
 
 ## Next steps
-1. ~~Check that the download finished~~ Done (see Status).
-2. ~~Look up the MRMS flag and PrecipFlag codes~~ Done (see MRMS section).
-3. ~~Get the BNF radiosondes~~ Done; format checked (see Data and `notebooks/explore_bnf_sondes.ipynb`).
-4. Compute the sounding indices with MetPy → one row per day. Reader done (`sonde/read_sondes.py`);
-   choose the 2–4 indices first.
-5. Build the labels: a simple threshold within *R* first (convection yes/no, CG lightning yes/no, storms
-   before launch); then tobac initiation-only labels if time allows.
-6. Fit the logistic models, verify them, make figures; write the paper and slides.
+1. ~~MRMS codes~~ ~~sonde reader~~ ~~predictors~~ ~~labels~~ Done 2026-12-03.
+2. Decide what to do with the QC days above (keep / drop), before fitting.
+3. Fit the models exactly as in Analysis plan §6: statsmodels Logit, nested MLCAPE → +MLCIN → +RH with
+   likelihood-ratio tests; cross-validation by year (train 2025 → test 2026 and the reverse); BSS vs
+   training-year climatology, AUC with the Mann-Whitney test, bootstrap intervals over days; reliability
+   diagrams at R = 100 km. Then the skill-vs-R figure for all six radii and the 4 / 9.5 h sensitivity at 100 km,
+   and the 100 hPa-MLCAPE sensitivity.
+4. Find a citation for 35 dBZ at −10 °C; read the full texts flagged "check before citing".
+5. Paper (GRL length) + slides.
 
 ## How the user likes to work
 - Prefers established, package-provided methods and published relations over new code or hand-picked
