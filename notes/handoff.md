@@ -1,6 +1,6 @@
 # AES 606 storm-probability project: handoff notes
 
-Last updated 2026-11-30. Repo: `/nas/rhome/eebbert/git_repos/aes606_project_storm_probs` on wopr
+Last updated 2026-12-03. Repo: `/nas/rhome/eebbert/git_repos/aes606_project_storm_probs` on wopr
 (GitHub: `ethaniebbert/aes606_project_storm_probs`; wopr pushes over SSH).
 
 ## The assignment
@@ -30,7 +30,7 @@ Planned design (agreed in discussion, not built yet):
   storms that **initiate within *R*** after the sounding, dropping storms that formed in a different
   environment and moved in. This is why the MRMS box is ±350 km and the cadence is 2 min.
 - **Pre-launch contamination:** storms already under way at 18 UTC can put the sonde in outflow or near
-  storms. Use only storms after launch (about 19–03 UTC), and drop or flag days with storms within *R* before
+  storms. Use only storms after launch, within the response window below, and drop or flag days with storms within *R* before
   launch. This is why the MRMS window starts at 16 UTC.
 - **Statistics:** `statsmodels` Logit. Compare models with likelihood-ratio tests and AIC. Evaluate with
   cross-validated Brier skill score against climatology and AUC, using **folds split by year**, and show
@@ -42,6 +42,32 @@ Planned design (agreed in discussion, not built yet):
   soundings on the same days (paired Brier score difference with a bootstrap over days). That's a cheap and
   arguably new result.
 
+### Response window (decided 2026-12-03)
+- **Main window: 6 h after each day's actual ~18 UTC launch time** (usually 17:30–23:30 UTC). It ends at about
+  the next scheduled launch (~23:30), so it can be justified as "until the next observation of the environment".
+- **Sensitivity tests (keep them):** 4 h and 9.5 h (to 03 UTC, the end of the MRMS data).
+- Basis, from a quick check with placeholder settings (Reflectivity at −10 °C ≥ 40 dBZ within 100 km, all 306
+  days, counting storms that moved in too): activity peaks 18–22 UTC; 79% of the 17:30–03 UTC activity falls in
+  the first 6 h; days labeled "yes" are 62% / 66% / 68% for 4 / 6 / 9.5 h, so 6 h loses little. 41% of days
+  already have ≥ 40 dBZ within 100 km during 16:00–17:30 (pre-launch), so dropping those days costs a lot of
+  sample; watch that number when choosing thresholds. With these settings "no" is the rarer class (~100 days).
+  Counts per frame: `/wopr1/users/eebbert/aes606/mrms/diurnal_ref_m10c_40dbz_100km.csv`.
+- Windows of 1–2 h were rejected: they would mostly label storms already under way at launch (persistence,
+  not prediction) unless tobac initiation-only labels are used.
+
+### Radius *R* (not decided)
+- Plan: see Analysis plan §4. Fit the same model for *R* ≈ 25–300 km and show cross-validated BSS and AUC
+  vs *R*. Report the whole curve, not just the best *R* (the best one is biased high); if one *R* is needed, choose
+  it on 2025 and test on 2026.
+- Literature for framing (numbers from abstracts or citing papers, **check full text before citing**):
+  Weckwerth 2000 MWR (abstract read: sounding parameters did not separate storm from no-storm roll days in
+  CaPE); Nelson et al. 2021 MWR 149 (boundary-layer profiles decorrelate within ~30 km and 1–2 h);
+  Fabry 2006 MWR (moisture dominates CIN variability below ~20 km); Potvin et al. 2010 WAF 25 (tornado
+  proximity soundings: 40–80 km, 0–1 h most representative); other proximity studies use 40 km/30 min to
+  185 km/3 h. These answer "how close must a sounding be to a known storm", not our forecast question.
+- Rejected: *R* from sonde drift. Summer drift is tiny (median ~5 km at 500 hPa, ~12 km at 300 hPa, ~28 km at
+  burst) and measures where the sonde sampled, not how far its information reaches.
+
 ### Choices made by hand (report them and test sensitivity where possible)
 - Radius *R* (not chosen yet), the convection threshold (e.g. Reflectivity at −10 °C ≥ some dBZ), the
   time windows, the MRMS box (±350 km), and all tobac parameters (thresholds, minimum size, smoothing).
@@ -51,6 +77,72 @@ Planned design (agreed in discussion, not built yet):
   and circularity (SKYLER w uses ARMOR vt, which comes from ARMOR Z). Set aside as too risky for a week.
 - ECAPE vs MLCAPE: possibly novel, but too complicated for the time available.
 - Multi-site soundings + ASOS thunder: workable, but the user preferred 18 UTC BNF soundings + MRMS.
+
+## Analysis plan (decided 2026-12-03 except where marked; fixed before computing any labels)
+
+Rule: everything below is chosen on physical or literature grounds and written down **before** labels are
+computed or models are fit. Anything changed after looking at results gets disclosed in the paper.
+Items marked **TO DECIDE** need the user's call; the suggestion after them is only a suggestion.
+
+### 1. Sample
+- Days: May–Sep 2025 and 2026 with a ~18 UTC launch (299 of 306; launch nearest 17:30 within ±1.5 h).
+- **Sonde contamination (decided):** skip the day if a storm object (definition in §2) has any part within
+  **25 km** of BNF M1 in any MRMS frame from **60 min before to 40 min after** the actual launch time. 40 min ≈
+  median time to reach 200 hPa (36 min). The distance is the same for every *R*, so every *R* uses the same days.
+  Disclose: this also drops days where a storm formed next to the site right after launch.
+
+### 2. Responses
+- **Storm object (decided):** a connected region (`scipy.ndimage.label`, 4-connectivity) of MRMS
+  Reflectivity at −10 °C **≥ 35 dBZ** with area **≥ ~9 km² (≥ 9 MRMS pixels)**, i.e. about 3 km × 3 km.
+  MRMS pixels at BNF are 0.01° ≈ 1.11 km (N–S) × 0.92 km (E–W) ≈ 1.02 km².
+  Reasoning: −10 °C echo cores of weaker storms are small, so a larger minimum (e.g. 27 km², the area of
+  3 HRRR pixels a colleague used for tobac on HRRR) would miss them. **Find a citation for 35 dBZ at −10 °C**
+  before writing it up. Caveat: MRMS's real resolution coarsens with distance from the radars (beam
+  broadening), so near the edge of large *R* a 9 km² object is close to what the radars can resolve.
+  MRMS flag values must be looked up first and masked (next step 2).
+- **Convection:** at least one storm object with any part within *R* in any 2-min frame of the window.
+- **CG lightning given convection:** any MRMS NLDN CG density > 0 within *R* during the window, on convection
+  days only. CG only, so IC-only storms count as no lightning (state this).
+- **Known limitation:** a simple threshold can't tell new storms from storms already under way at launch or
+  moving in. The tobac initiation-only label is the cleaner version; use it as a second label if time allows.
+
+### 3. Window (decided)
+- Main: launch time to launch + 6 h. Sensitivity: + 4 h and + 9.5 h (to 03 UTC).
+- Disclose: the 6 h choice was checked against MRMS storm frequencies by hour (not against any predictor).
+
+### 4. Radius
+- **Radii, all reported:** 25, 50, 100, 150, 200, 300 km (300 km is the largest circle inside the ±350 km box).
+- **Main *R* = 100 km (decided)**, used for reliability diagrams, coefficients and the window sensitivity
+  tests. Physical justification: several times the ~30 km boundary-layer decorrelation scale (Nelson et al.
+  2021), so not dominated by where individual storms happen to start, and well short of the ~200–300 km the
+  air can move in 6 h at typical winds (rough estimate), so still about the sampled air mass.
+
+### 5. Predictors (decided)
+- From the ~18 UTC sounding, MetPy 1.7.1 defaults unless stated:
+  1. **MLCAPE**, raw (no √ transform): `mixed_layer_cape_cin` (lowest 100 hPa mixed layer).
+  2. **MLCIN**: same call. Note: MetPy returns CAPE = CIN = 0 when there is no LFC, so CIN = 0 means either "no
+     inhibition" or "no buoyant parcel"; CAPE = 0 on the latter days. Report this.
+  3. **850–500 hPa mean RH**: `mean_pressure_weighted(p, rh, bottom=850 hPa, depth=350 hPa)`, which
+     weights by p·dp (alternative, not used: `weighted_continuous_average`, weights by dp).
+- Nested model order, fixed now: MLCAPE → + MLCIN → + RH, likelihood-ratio test at each step.
+- Rule of thumb: ~10 events of the rarer class per predictor (≥ ~30 here). VIF can be checked from the
+  predictors alone before labels exist.
+- Physical caveat for the paper: all three are thermodynamic; none measures lifting/triggering, which a single
+  sounding can't see (Weckwerth 2000).
+
+### 6. Models and verification
+- `statsmodels` Logit (unpenalized). Nested models compared with likelihood-ratio tests and AIC. VIF for
+  collinearity.
+- Cross-validation by year (train 2025 → test 2026 and the reverse). Climatology for BSS comes from the
+  training year.
+- Scores: Brier skill score vs climatology and AUC (with the Mann-Whitney test, Wilks 8.10.2, as in the
+  professor's example notebook), bootstrap intervals over days; reliability diagrams at the main *R*.
+- p-values from the *R* sweep are descriptive, not pre-planned tests (several radii were tried).
+
+### 7. What gets reported
+- Skill vs *R* for every radius on the list, for both responses, main window.
+- Window sensitivity (4 / 6 / 9.5 h) at the main *R*.
+- All pre-specified models, not only the best. Every hand-made choice in the list below.
 
 ## Data
 
@@ -104,7 +196,12 @@ Planned design (agreed in discussion, not built yet):
   or thresholding.
 - Expected size: ~470 GB downloaded (not kept), up to ~75 GB kept.
 
-## Code (repo `mrms/`)
+## Code (repo `mrms/`, `sonde/`, `tracking/`)
+- `sonde/read_sondes.py`: sonde reader. `inventory()`, `daily_launches()` (launch nearest 17:30 and 11:30
+  within ±1.5 h), `read_profile(path)` (QC + strictly-decreasing-pressure cleaning, as in the notebook),
+  `metpy_profile(df)` (pint quantities). Running it writes `/wopr1/users/eebbert/aes606/sonde/launches.csv`
+  and reads all 299 ~18 UTC files (all OK; only QC bit 1 "missing" is ever set, on 0.3% of samples, so
+  dropping bit-4 "Indeterminate" samples changes nothing here).
 - `download_mrms.py`: download, decode in memory with ecCodes, crop, write. Configuration constants are at
   the top.
   - `--test-time 2025-08-20T21:00` grabs one time per field and writes to `<out>/test/`.
@@ -159,7 +256,8 @@ Planned design (agreed in discussion, not built yet):
 1. ~~Check that the download finished~~ Done (see Status).
 2. Look up the MRMS flag and PrecipFlag codes.
 3. ~~Get the BNF radiosondes~~ Done; format checked (see Data and `notebooks/explore_bnf_sondes.ipynb`).
-4. Compute the sounding indices with MetPy → one row per day.
+4. Compute the sounding indices with MetPy → one row per day. Reader done (`sonde/read_sondes.py`);
+   choose the 2–4 indices first.
 5. Build the labels: a simple threshold within *R* first (convection yes/no, CG lightning yes/no, storms
    before launch); then tobac initiation-only labels if time allows.
 6. Fit the logistic models, verify them, make figures; write the paper and slides.
