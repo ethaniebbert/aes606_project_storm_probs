@@ -93,12 +93,12 @@ Items marked **TO DECIDE** need the user's call; the suggestion after them is on
 
 ### 2. Responses
 - **Storm object (decided):** a connected region (`scipy.ndimage.label`, 4-connectivity) of MRMS
-  Reflectivity at −10 °C **≥ 35 dBZ** with area **≥ ~9 km² (≥ 9 MRMS pixels)**, i.e. about 3 km × 3 km.
+  Reflectivity at −10 °C **≥ 35 dBZ** with area **≥ 7 MRMS pixels (≈ 7 km²)**, the area of a circle 3 km across (π·1.5² ≈ 7.1 km²).
   MRMS pixels at BNF are 0.01° ≈ 1.11 km (N–S) × 0.92 km (E–W) ≈ 1.02 km².
   Reasoning: −10 °C echo cores of weaker storms are small, so a larger minimum (e.g. 27 km², the area of
   3 HRRR pixels a colleague used for tobac on HRRR) would miss them. **Find a citation for 35 dBZ at −10 °C**
   before writing it up. Caveat: MRMS's real resolution coarsens with distance from the radars (beam
-  broadening), so near the edge of large *R* a 9 km² object is close to what the radars can resolve.
+  broadening), so near the edge of large *R* a 7 km² object is close to what the radars can resolve.
   MRMS flag values must be looked up first and masked (next step 2).
 - **Convection:** at least one storm object with any part within *R* in any 2-min frame of the window.
 - **CG lightning given convection:** any MRMS NLDN CG density > 0 within *R* during the window, on convection
