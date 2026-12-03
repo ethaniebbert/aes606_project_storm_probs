@@ -86,6 +86,8 @@ Items marked **TO DECIDE** need the user's call; the suggestion after them is on
 
 ### 1. Sample
 - Days: May–Sep 2025 and 2026 with a ~18 UTC launch (299 of 306; launch nearest 17:30 within ±1.5 h).
+- **Incomplete soundings (decided):** drop days whose cleaned profile ends below 300 hPa (CAPE would be cut
+  off): 2025-09-05 and 2026-07-06. Leaves 297 days before the contamination rule.
 - **Sonde contamination (decided):** skip the day if a storm object (definition in §2) has any part within
   **25 km** of BNF M1 in any MRMS frame from **60 min before to 40 min after** the actual launch time. 40 min ≈
   median time to reach 200 hPa (36 min). The distance is the same for every *R*, so every *R* uses the same days.
@@ -119,14 +121,29 @@ Items marked **TO DECIDE** need the user's call; the suggestion after them is on
 
 ### 5. Predictors (decided)
 - From the ~18 UTC sounding, MetPy 1.7.1 defaults unless stated:
-  1. **MLCAPE**, raw (no √ transform): `mixed_layer_cape_cin` (lowest 100 hPa mixed layer).
+  1. **MLCAPE**, raw (no √ transform): `mixed_layer_cape_cin(p, T, Td, depth=PBL depth)`. **Mixed layer =
+     surface to the Liu–Liang (2010) PBL height** from ARM PBLHTSONDE (`bnfpblhtsonde1mcfarlM1.c1`,
+     doi:10.5439/1991783), converted to pressure on the sonde profile. Median depth 135 hPa (5–95%: 40–208).
+     Basis: Zhang, Comstock & Morris 2022 (AMT 15, 4735–4749, doi:10.5194/amt-15-4735-2022) found Liu–Liang
+     agreed best with ceilometers under "unstable" conditions, which they define as Liu–Liang convective +
+     neutral regimes pooled (291 of our 297 days; 267 neutral, 24 convective). Liu–Liang uses the same
+     parcel-based height algorithm for both (per Zhang's description of the ARM VAP). The 6 stable-regime days
+     keep Liu–Liang (no method was reliable for stable cases in Zhang et al.); flag them.
+     **Sensitivity test:** MLCAPE/MLCIN with MetPy's default 100 hPa mixed layer (`mlcape_100`, `mlcin_100`,
+     the SPC convention). The two MLCAPE versions correlate r = 0.88.
   2. **MLCIN**: same call. Note: MetPy returns CAPE = CIN = 0 when there is no LFC, so CIN = 0 means either "no
      inhibition" or "no buoyant parcel"; CAPE = 0 on the latter days. Report this.
+     **Negative MLCAPE is set to 0** (7 days with the PBL layer, 12 with 100 hPa; MetPy integrates from the
+     lowest LFC to the highest EL, so negative area in between can make the total negative). Raw values kept.
+     MLCIN kept as planned (PBL version: 75 days exactly 0, 118 days > −10 J/kg).
   3. **850–500 hPa mean RH**: `mean_pressure_weighted(p, rh, bottom=850 hPa, depth=350 hPa)`, which
      weights by p·dp (alternative, not used: `weighted_continuous_average`, weights by dp).
 - Nested model order, fixed now: MLCAPE → + MLCIN → + RH, likelihood-ratio test at each step.
-- Rule of thumb: ~10 events of the rarer class per predictor (≥ ~30 here). VIF can be checked from the
-  predictors alone before labels exist.
+- Rule of thumb: ~10 events of the rarer class per predictor (≥ ~30 here).
+- Checked before labels (297 days): VIF 1.23 (MLCAPE), 1.02 (MLCIN), 1.22 (RH) with the PBL mixed layer
+  (1.18 / 1.04 / 1.15 with 100 hPa); largest correlation MLCAPE–RH r = 0.42. No collinearity problem.
+  MetPy note: `depth` must be a plain float Quantity; a numpy.float64 magnitude crashes `mixed_layer_cape_cin`. Code: `sonde/compute_predictors.py` →
+  `/wopr1/users/eebbert/aes606/sonde/predictors_18utc.csv`.
 - Physical caveat for the paper: all three are thermodynamic; none measures lifting/triggering, which a single
   sounding can't see (Weckwerth 2000).
 
@@ -172,6 +189,13 @@ Items marked **TO DECIDE** need the user's call; the suggestion after them is on
   - 2 files top out below 300 hPa (lowest top: 6.5 km).
   - The `clean_profile()` function in `notebooks/explore_bnf_sondes.ipynb` does this cleaning.
 
+### ARM PBL height (PBLHTSONDE)
+- `/wopr1/users/eebbert/aes606/pblht/bnfpblhtsonde1mcfarlM1.c1/` (ARM order 286254), one file per sonde,
+  same time stamp as the sonde file, 2024-09 to 2026-12 (3,244 files). Heights in m **MSL**. Methods: Heffter,
+  Liu–Liang (+ regime: 0 neutral, 1 stable, 2 convective), bulk Richardson 0.25 and 0.5, each with a bit-packed QC.
+  All 297 analysis days have a Liu–Liang height with QC = 0. Median AGL heights differ a lot by method
+  (bulk Ri 0.25: 991 m, Liu–Liang: 1293 m, Heffter: 1831 m).
+
 ### MRMS
 - Source: public NOAA bucket `https://noaa-mrms-pds.s3.amazonaws.com/CONUS/<product>/<YYYYMMDD>/`,
   gzipped GRIB2, CONUS 3500 × 7000 at 0.01°.
@@ -191,9 +215,27 @@ Items marked **TO DECIDE** need the user's call; the suggestion after them is on
 | `h50_above_0c` | H50_Above_0C_00.50 | 2 min |
 | `rqi` | RadarQualityIndex_00.00 | 2 min (screen each radar frame for coverage) |
 
-- **Values are stored raw, including MRMS flag values** (−999, −99, −3, −1; PrecipFlag also has codes 91 and
-  96). **Their meanings have not been checked.** Look them up in the MRMS product/code tables before masking
-  or thresholding.
+- **Values are stored raw, including MRMS special values.** Meanings from the official NSSL MRMS v12.2 GRIB2
+  table (https://www.nssl.noaa.gov/projects/mrms/operational/tables.php, checked 2026-12-03) and the
+  PrecipFlag table on GitHub (NOAA-National-Severe-Storms-Laboratory/mrms-support,
+  GRIB2_TABLES/UserTable_MRMS_PrecipFlags.csv). "Missing" and "No Coverage" columns per product:
+
+  | Field | Unit | "Missing" | "No Coverage" | What the data show (21 of 306 days sampled) |
+  |---|---|---|---|---|
+  | cref, ref_m10c | dBZ | −99 | −999 | −99 on ~90% of pixels, so in practice it means "no echo", not missing data. −999 not seen. Real values can be negative (weak echo, e.g. −22.5 dBZ). |
+  | h50_above_0c | km | −99 | −999 | −99 on 99.97% (no 50 dBZ echo above 0 °C) |
+  | echotop30 | km MSL | −1 | −3 | −1 on 98% (no 30 dBZ echo) |
+  | vii | kg/m² | −1 | −3 | −1 on 99% |
+  | nldn_cg | flashes/km²/min | −1 | −3 | −1 on 99.99%, so "no flashes" is coded −1, not 0 |
+  | rqi | non-dim | −1 | −3 | none seen |
+  | precipflag | flag | −1 | −3 | values seen: 0, 1, 6, 7, 91, 96 |
+
+  PrecipFlag codes (CSV wording): −3 no coverage, 0 no precipitation, 1 warm stratiform rain, 3 snow,
+  6 convective rain, 7 rain mixed with hail, 10 cold stratiform rain, 91 tropical/stratiform rain mix,
+  96 tropical/convective rain mix. (The NSSL page words some differently, e.g. 7 "hail"; codes are the same.)
+  Consequences for the plan: a ≥ 35 dBZ threshold can never pick up a special value; the lightning label must
+  use density > 0 (−1 means none); radar coverage gaps (−999 / −3) should be checked with `rqi` and counted,
+  not assumed absent (only 21 days were sampled for this check).
 - Expected size: ~470 GB downloaded (not kept), up to ~75 GB kept.
 
 ## Code (repo `mrms/`, `sonde/`, `tracking/`)
@@ -254,7 +296,7 @@ Items marked **TO DECIDE** need the user's call; the suggestion after them is on
 
 ## Next steps
 1. ~~Check that the download finished~~ Done (see Status).
-2. Look up the MRMS flag and PrecipFlag codes.
+2. ~~Look up the MRMS flag and PrecipFlag codes~~ Done (see MRMS section).
 3. ~~Get the BNF radiosondes~~ Done; format checked (see Data and `notebooks/explore_bnf_sondes.ipynb`).
 4. Compute the sounding indices with MetPy → one row per day. Reader done (`sonde/read_sondes.py`);
    choose the 2–4 indices first.
